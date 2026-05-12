@@ -1,0 +1,173 @@
+---
+title: 'Draw Letters With LEDs'
+description: 'Create a reusable tscircuit component that draws any capital letter with LEDs'
+icon: 'code'
+---
+
+## Overview
+
+In this tutorial, we'll create a reusable `LedLetter` component that draws any capital letter from A to Z with small SMD LEDs. Each active pixel gets its own current-limiting resistor, and the schematic and PCB placement are calculated from the letter bitmap.
+
+## Creating the Snippet
+
+Open [snippets.tscircuit.com](https://snippets.tscircuit.com) and create a new snippet.
+
+Paste this snippet into the editor:
+
+```tsx
+type LedLetterProps = {
+  letter: string
+  power: string
+  gnd: string
+  name?: string
+  ledFootprint?: "0402" | "0603"
+  resistorFootprint?: "0402" | "0603"
+  resistorValue?: string
+  ledSpacing?: number
+}
+
+const FONT_5X7: Record<string, string[]> = {
+  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+  B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+  C: ["01111", "10000", "10000", "10000", "10000", "10000", "01111"],
+  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+  F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+  G: ["01111", "10000", "10000", "10011", "10001", "10001", "01111"],
+  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+  I: ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+  J: ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
+  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+  Q: ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  V: ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+  W: ["10001", "10001", "10001", "10101", "10101", "10101", "01010"],
+  X: ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+  Z: ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+}
+
+function getLitPixels(letter: string) {
+  const rows = FONT_5X7[letter.toUpperCase()]
+  if (!rows) throw new Error(`Unsupported letter: ${letter}`)
+
+  return rows.flatMap((row, rowIndex) =>
+    [...row].flatMap((cell, columnIndex) =>
+      cell === "1" ? [{ row: rowIndex, column: columnIndex }] : [],
+    ),
+  )
+}
+
+export function LedLetter({
+  letter,
+  power,
+  gnd,
+  name = "LETTER",
+  ledFootprint = "0603",
+  resistorFootprint = "0603",
+  resistorValue = "1k",
+  ledSpacing = 2,
+}: LedLetterProps) {
+  const pixels = getLitPixels(letter)
+  const width = 4 * ledSpacing
+  const height = 6 * ledSpacing
+
+  return (
+    <group>
+      {pixels.map(({ row, column }, index) => {
+        const ledName = `${name}_LED${index + 1}`
+        const resistorName = `${name}_R${index + 1}`
+        const pcbX = column * ledSpacing - width / 2
+        const pcbY = height / 2 - row * ledSpacing
+        const schX = column * 2.4 - 4.8
+        const schY = 6 - row * 1.8
+
+        return (
+          <group key={`${row}-${column}`}>
+            <led
+              name={ledName}
+              footprint={ledFootprint}
+              color="red"
+              pcbX={pcbX}
+              pcbY={pcbY}
+              schX={schX}
+              schY={schY}
+              schRotation="90deg"
+              supplierPartNumbers={{ jlcpcb: ["C2286"] }}
+            />
+            <resistor
+              name={resistorName}
+              footprint={resistorFootprint}
+              resistance={resistorValue}
+              pcbX={pcbX}
+              pcbY={pcbY - 0.9}
+              schX={schX - 1.2}
+              schY={schY}
+              supplierPartNumbers={{ jlcpcb: ["C25804"] }}
+            />
+            <trace from={`${power}`} to={`.${resistorName} > .pin1`} />
+            <trace from={`.${resistorName} > .pin2`} to={`.${ledName} > .pos`} />
+            <trace from={`.${ledName} > .neg`} to={`${gnd}`} />
+          </group>
+        )
+      })}
+    </group>
+  )
+}
+
+export default () => (
+  <board width="24mm" height="30mm">
+    <netlabel net="net.power" text="3V3" schX={-9} schY={8} />
+    <netlabel net="net.gnd" text="GND" schX={9} schY={-8} />
+    <LedLetter letter="A" power="net.power" gnd="net.gnd" />
+  </board>
+)
+```
+
+## How It Works
+
+The `FONT_5X7` map stores each capital letter as seven rows of five pixels. The `getLitPixels` helper converts the selected letter into coordinates for the pixels that should be lit.
+
+For each lit pixel, `LedLetter` creates:
+
+- one SMD LED
+- one current-limiting resistor
+- a trace from the power net to the resistor
+- a trace from the resistor to the LED anode
+- a trace from the LED cathode to ground
+
+The PCB placement uses `row` and `column` math so the LEDs form the letter on the board. The schematic placement uses the same coordinates with wider spacing so each LED/resistor pair stays readable.
+
+## Using Another Letter
+
+Change the `letter` prop to any capital letter from A to Z:
+
+```tsx
+<LedLetter letter="Z" power="net.power" gnd="net.gnd" />
+```
+
+You can also change the LED package, resistor package, resistor value, and spacing:
+
+```tsx
+<LedLetter
+  letter="M"
+  power="net.power"
+  gnd="net.gnd"
+  ledFootprint="0402"
+  resistorFootprint="0402"
+  resistorValue="680"
+  ledSpacing={1.6}
+/>
+```
+
+## Next Steps
+
+Try changing the board size and LED spacing for wider or tighter lettering. You can also duplicate the component with different `name` values to place multiple LED letters on one PCB.
